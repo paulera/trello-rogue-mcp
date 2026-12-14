@@ -31,6 +31,7 @@ A local MCP server (stdio) that gives Claude Trello actions the official Trello 
 - Only add a tool for something the official Trello connector can't do. Don't duplicate what it already covers.
 - Follow `trello_update_card`: a `trello_` prefixed snake_case name, one function, `@mcp.tool()`, typed arguments, a docstring that explains each argument, `card_id()` to accept any card reference, `raise_for_status()`, and a small dict back with the fields that confirm the change.
 - Dates go to Trello as ISO 8601 UTC.
+- To send the model a readable error, raise `ToolError` (from `mcp.server.mcpserver.exceptions`). The SDK hides the message of any other exception and shows only "Error executing tool".
 - Update the Tools section of `README.md` in the same change.
 - If the new tool replaces an official Trello connector action, say so in its docstring and keep the `instructions` text in `MCPServer(...)` in step.
 

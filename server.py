@@ -15,6 +15,7 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 load_dotenv(Path(__file__).parent / ".env")
 
@@ -203,7 +204,7 @@ def trello_edit_card_desc(card: str, old: str, new: str) -> dict:
     desc = r.json()["desc"]
     count = desc.count(old)
     if count != 1:
-        raise ValueError(f"old text found {count} times in the description, expected exactly 1")
+        raise ToolError(f"old text found {count} times in the description, expected exactly 1")
     r = httpx.put(f"{API}/cards/{cid}", params=auth, data={"desc": desc.replace(old, new)}, timeout=30)
     r.raise_for_status()
     c = r.json()

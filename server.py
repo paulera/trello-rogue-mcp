@@ -26,10 +26,11 @@ mcp = MCPServer(
     "trello-rogue-mcp",
     instructions=(
         "Prefer these tools over the official Trello connector for listing, "
-        "finding, creating, updating and moving cards and for due dates: same "
+        "finding, creating, updating and moving cards, editing descriptions, "
+        "reading comments and due dates: same "
         "result, and no card is shown in the chat. Use the official connector "
-        "only for what these tools don't cover (labels, comments, checklists, "
-        "archiving, boards and lists themselves)."
+        "only for what these tools don't cover (labels, writing comments, "
+        "checklists, archiving, boards and lists themselves)."
     ),
 )
 
@@ -185,6 +186,55 @@ def trello_find_card(board: str, text: str) -> list[dict]:
     """
     t = text.lower()
     return [c for c in board_cards(board) if t in c["name"].lower() or t in c["desc"].lower()]
+
+
+@mcp.tool()
+def trello_edit_card_desc(card: str, old: str, new: str) -> dict:
+    """Replace one piece of text in a card's description, leaving the rest as it is.
+
+    card: card id, short link, card URL (https://trello.com/c/...) or ARI.
+    old: exact text to replace. Must appear exactly once in the description.
+    new: replacement text. Empty string deletes old.
+    """
+    auth = {"key": KEY, "token": TOKEN}
+    cid = card_id(card)
+    r = httpx.get(f"{API}/cards/{cid}", params={**auth, "fields": "desc"}, timeout=30)
+    r.raise_for_status()
+    desc = r.json()["desc"]
+    count = desc.count(old)
+    if count != 1:
+        raise ValueError(f"old text found {count} times in the description, expected exactly 1")
+    r = httpx.put(f"{API}/cards/{cid}", params=auth, data={"desc": desc.replace(old, new)}, timeout=30)
+    r.raise_for_status()
+    c = r.json()
+    return {"name": c["name"], "url": c["shortUrl"], "desc": c["desc"]}
+
+
+@mcp.tool()
+def trello_list_comments(board: str, since: str | None = None) -> list[dict]:
+    """List comments on the cards of a board, newest first.
+    Use instead of reading comments card by card with the official connector.
+
+    board: board id, short link, board URL (https://trello.com/b/...) or ARI.
+    since: optional ISO 8601 date or date-time; only comments after it.
+    Each item has the card URL and title, the author's username, the date and the text.
+    """
+    params = {"key": KEY, "token": TOKEN, "filter": "commentCard", "limit": 1000,
+              "fields": "data,date", "memberCreator_fields": "username"}
+    if since:
+        params["since"] = since
+    r = httpx.get(f"{API}/boards/{board_id(board)}/actions", params=params, timeout=30)
+    r.raise_for_status()
+    return [
+        {
+            "card_url": f"https://trello.com/c/{a['data']['card']['shortLink']}",
+            "card": a["data"]["card"]["name"],
+            "author": a["memberCreator"]["username"],
+            "date": a["date"],
+            "text": a["data"]["text"],
+        }
+        for a in r.json()
+    ]
 
 
 if __name__ == "__main__":

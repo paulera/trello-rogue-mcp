@@ -18,13 +18,17 @@ some other existing actions.
   board, each with its list name, due date and short URL.
 - `trello_find_card(board, text)` - open cards whose title or description
   contains a text (case-insensitive), descriptions included.
+- `trello_edit_card_desc(card, old, new)` - replace one exact piece of a
+  card's description (it must appear once); the rest stays untouched.
+- `trello_list_comments(board, since=None)` - comments on a board's cards,
+  newest first, with card, author, date and text.
 
 `card` takes a card id, short link, `https://trello.com/c/...` URL or
 connector ARI. `list` takes a list id or connector ARI. `board` takes a board
 id, short link, `https://trello.com/b/...` URL or connector ARI. Dates are ISO
 8601 UTC. The server also sends instructions telling the model to prefer
 these tools over the official Trello connector for listing, finding and
-writing cards (no card shown in the chat).
+writing cards and reading comments (no card shown in the chat).
 
 ## Setup
 

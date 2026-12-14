@@ -22,6 +22,9 @@ some other existing actions.
   card's description (it must appear once); the rest stays untouched.
 - `trello_list_comments(board, since=None)` - comments on a board's cards,
   newest first, with card, author, date and text.
+- `trello_list_lists(board)` - the open lists on a board, in order, with
+  the ids that `trello_create_card` and `trello_move_card` need.
+- `trello_update_board_desc(board, desc)` - replace a board's description.
 
 `card` takes a card id, short link, `https://trello.com/c/...` URL or
 connector ARI. `list` takes a list id or connector ARI. `board` takes a board

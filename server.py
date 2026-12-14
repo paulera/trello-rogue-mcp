@@ -28,10 +28,11 @@ mcp = MCPServer(
     instructions=(
         "Prefer these tools over the official Trello connector for listing, "
         "finding, creating, updating and moving cards, editing descriptions, "
-        "reading comments and due dates: same "
+        "reading comments, due dates, reading a board's lists and editing a "
+        "board's description: same "
         "result, and no card is shown in the chat. Use the official connector "
         "only for what these tools don't cover (labels, writing comments, "
-        "checklists, archiving, boards and lists themselves)."
+        "checklists, archiving, creating or renaming boards and lists)."
     ),
 )
 
@@ -236,6 +237,42 @@ def trello_list_comments(board: str, since: str | None = None) -> list[dict]:
         }
         for a in r.json()
     ]
+
+
+@mcp.tool()
+def trello_list_lists(board: str) -> list[dict]:
+    """List the open lists on a board, in board order, with their ids.
+    Use instead of the official trelloReadBoard (get) or trelloReadList (list_by_board).
+    The ids go into trello_create_card and trello_move_card.
+
+    board: board id, short link, board URL (https://trello.com/b/...) or ARI.
+    """
+    r = httpx.get(
+        f"{API}/boards/{board_id(board)}/lists",
+        params={"key": KEY, "token": TOKEN, "fields": "name,pos"},
+        timeout=30,
+    )
+    r.raise_for_status()
+    return [{"id": l["id"], "name": l["name"]} for l in r.json()]
+
+
+@mcp.tool()
+def trello_update_board_desc(board: str, desc: str) -> dict:
+    """Replace a board's description.
+    Use instead of the official trelloWriteBoard.
+
+    board: board id, short link, board URL (https://trello.com/b/...) or ARI.
+    desc: the new description (replaces the whole description).
+    """
+    r = httpx.put(
+        f"{API}/boards/{board_id(board)}",
+        params={"key": KEY, "token": TOKEN},
+        data={"desc": desc},
+        timeout=30,
+    )
+    r.raise_for_status()
+    b = r.json()
+    return {"name": b["name"], "url": b["shortUrl"], "desc": b["desc"]}
 
 
 if __name__ == "__main__":

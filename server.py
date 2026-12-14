@@ -26,8 +26,9 @@ API = "https://api.trello.com/1"
 mcp = MCPServer(
     "trello-rogue-mcp",
     instructions=(
-        "Prefer these tools over the official Trello connector for listing, "
-        "finding, creating, updating and moving cards, editing descriptions, "
+        "Prefer these tools over the official Trello connector for listing "
+        "boards, listing, finding (on one board or all), creating, updating "
+        "and moving cards, editing descriptions, "
         "reading comments, due dates, reading a board's lists and editing a "
         "board's description: same "
         "result, and no card is shown in the chat. Use the official connector "
@@ -178,16 +179,44 @@ def trello_list_cards(board: str, include_desc: bool = False) -> list[dict]:
 
 
 @mcp.tool()
-def trello_find_card(board: str, text: str) -> list[dict]:
-    """Find open cards on a board whose title or description contains a text.
+def trello_list_boards() -> list[dict]:
+    """List the open boards the user can see, with their ids.
+    Use instead of the official trelloSearch (search_boards).
+    The ids go into any tool that takes a board.
+    """
+    r = httpx.get(
+        f"{API}/members/me/boards",
+        params={"key": KEY, "token": TOKEN, "filter": "open", "fields": "name,shortUrl"},
+        timeout=30,
+    )
+    r.raise_for_status()
+    return [{"id": b["id"], "name": b["name"], "url": b["shortUrl"]} for b in r.json()]
+
+
+@mcp.tool()
+def trello_find_card(text: str, board: str | None = None) -> list[dict]:
+    """Find open cards whose title or description contains a text.
     Use instead of the official trelloSearch (search_cards).
 
-    board: board id, short link, board URL (https://trello.com/b/...) or ARI.
     text: text to look for, case-insensitive (e.g. a whole "Tracker key: ..." line).
+    board: board id, short link, board URL (https://trello.com/b/...) or ARI.
+           Leave it out to search every open board (slower); each match then
+           also carries its board name.
     Returns the matching cards, descriptions included.
     """
     t = text.lower()
-    return [c for c in board_cards(board) if t in c["name"].lower() or t in c["desc"].lower()]
+    if board:
+        boards = [{"id": board, "name": None}]
+    else:
+        boards = trello_list_boards()
+    found = []
+    for b in boards:
+        for c in board_cards(b["id"]):
+            if t in c["name"].lower() or t in c["desc"].lower():
+                if b["name"]:
+                    c["board"] = b["name"]
+                found.append(c)
+    return found
 
 
 @mcp.tool()

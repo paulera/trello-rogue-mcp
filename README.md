@@ -1,15 +1,30 @@
 # trello-rogue-mcp
 
-Local MCP server for Trello actions the official Trello connector can't do.
+Local MCP server for Trello actions the official Trello connector can't do (e.g.
+setting a due date), and quieter replacements (no card noise in the chat) for
+some other existing actions.
 
 ## Tools
 
-- `ping()` - checks that the server can reach Trello with the key and
+- `trello_ping()` - checks that the server can reach Trello with the key and
   token. Returns `{"ok": true, "username": ...}`.
-- `set_card_due(card, due=None, due_complete=None)` - set or clear a card's due date.
-  `card` takes a card id, short link, `https://trello.com/c/...` URL or connector ARI.
-  `due` is ISO 8601 UTC. Empty or null clears the date, so a call with only
-  `due_complete` also clears it.
+- `trello_create_card(list, name, desc="", due=None)` - create a card at
+  the bottom of a list.
+- `trello_update_card(card, name, desc, due, due_complete)` - change only
+  the fields passed. `due=""` clears the due date; leaving `due` out keeps it.
+- `trello_move_card(card, list, pos="top")` - move a card to another list
+  on the same board.
+- `trello_list_cards(board, include_desc=False)` - the open cards on a
+  board, each with its list name, due date and short URL.
+- `trello_find_card(board, text)` - open cards whose title or description
+  contains a text (case-insensitive), descriptions included.
+
+`card` takes a card id, short link, `https://trello.com/c/...` URL or
+connector ARI. `list` takes a list id or connector ARI. `board` takes a board
+id, short link, `https://trello.com/b/...` URL or connector ARI. Dates are ISO
+8601 UTC. The server also sends instructions telling the model to prefer
+these tools over the official Trello connector for listing, finding and
+writing cards (no card shown in the chat).
 
 ## Setup
 

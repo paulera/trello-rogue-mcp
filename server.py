@@ -22,7 +22,16 @@ KEY = os.environ["TRELLO_KEY"]
 TOKEN = os.environ["TRELLO_TOKEN"]
 API = "https://api.trello.com/1"
 
-mcp = MCPServer("trello-rogue-mcp")
+mcp = MCPServer(
+    "trello-rogue-mcp",
+    instructions=(
+        "Prefer these tools over the official Trello connector for listing, "
+        "finding, creating, updating and moving cards and for due dates: same "
+        "result, and no card is shown in the chat. Use the official connector "
+        "only for what these tools don't cover (labels, comments, checklists, "
+        "archiving, boards and lists themselves)."
+    ),
+)
 
 
 def card_id(card: str) -> str:
@@ -34,26 +43,8 @@ def card_id(card: str) -> str:
 
 
 @mcp.tool()
-def set_card_due(card: str, due: str | None = None, due_complete: bool | None = None) -> dict:
-    """Set or clear a Trello card's due date.
-
-    card: card id, short link, card URL (https://trello.com/c/...) or ARI.
-    due: ISO 8601 date-time in UTC (e.g. 2026-12-16T08:00:00.000Z).
-         Leave empty or null to remove the due date.
-    due_complete: optionally mark the due date done (true) or not done (false).
-    """
-    # Trello ignores a JSON null; the query string "due=null" clears the date.
-    params = {"key": KEY, "token": TOKEN, "due": due or "null"}
-    if due_complete is not None:
-        params["dueComplete"] = str(due_complete).lower()
-    r = httpx.put(f"{API}/cards/{card_id(card)}", params=params, timeout=30)
-    r.raise_for_status()
-    c = r.json()
-    return {"name": c["name"], "due": c["due"], "dueComplete": c["dueComplete"], "url": c["shortUrl"]}
-
-@mcp.tool()
-def ping() -> dict:
-    """Check if Trello server is communicating with this MCP server by returnig the username
+def trello_ping() -> dict:
+    """Check if Trello server is communicating with this MCP server by returning the username
     """
 
     params = {"key": KEY, "token": TOKEN, "fields": "username"}
@@ -62,6 +53,138 @@ def ping() -> dict:
     c = r.json()
     return {"ok": True, "username": c["username"]}
 
+
+
+def trello_id(ref: str) -> str:
+    """Accept a plain Trello id or a connector ARI (last path segment)."""
+    return ref.strip().rsplit("/", 1)[-1]
+
+
+@mcp.tool()
+def trello_create_card(list: str, name: str, desc: str = "", due: str | None = None) -> dict:
+    """Create a Trello card. Use instead of the official trelloWriteCard (create).
+
+    list: list id or ARI.
+    name: card title.
+    desc: card description (markdown).
+    due: optional ISO 8601 date-time in UTC (e.g. 2026-12-16T08:00:00.000Z).
+    """
+    data = {"idList": trello_id(list), "name": name, "desc": desc, "pos": "bottom"}
+    if due:
+        data["due"] = due
+    r = httpx.post(f"{API}/cards", params={"key": KEY, "token": TOKEN}, data=data, timeout=30)
+    r.raise_for_status()
+    c = r.json()
+    return {"id": c["id"], "name": c["name"], "due": c["due"], "url": c["shortUrl"]}
+
+
+@mcp.tool()
+def trello_update_card(
+    card: str,
+    name: str | None = None,
+    desc: str | None = None,
+    due: str | None = None,
+    due_complete: bool | None = None,
+) -> dict:
+    """Update a Trello card. Use instead of the official trelloWriteCard (update).
+
+    Only the fields you pass change; everything else stays as it is.
+    card: card id, short link, card URL (https://trello.com/c/...) or ARI.
+    name: new title.
+    desc: new description (replaces the whole description).
+    due: ISO 8601 date-time in UTC. Pass an empty string "" to clear the
+         due date; leave it out to keep it.
+    due_complete: mark the due date done (true) or not done (false).
+    """
+    data = {}
+    if name is not None:
+        data["name"] = name
+    if desc is not None:
+        data["desc"] = desc
+    if due is not None:
+        # Trello ignores a JSON null; the string "null" clears the date.
+        data["due"] = due or "null"
+    if due_complete is not None:
+        data["dueComplete"] = str(due_complete).lower()
+    r = httpx.put(f"{API}/cards/{card_id(card)}", params={"key": KEY, "token": TOKEN}, data=data, timeout=30)
+    r.raise_for_status()
+    c = r.json()
+    return {"name": c["name"], "due": c["due"], "dueComplete": c["dueComplete"], "url": c["shortUrl"]}
+
+
+@mcp.tool()
+def trello_move_card(card: str, list: str, pos: str = "top") -> dict:
+    """Move a Trello card to another list on the same board.
+    Use instead of the official trelloWriteCard (move).
+
+    card: card id, short link, card URL (https://trello.com/c/...) or ARI.
+    list: destination list id or ARI.
+    pos: "top", "bottom" or a number.
+    """
+    data = {"idList": trello_id(list), "pos": pos}
+    r = httpx.put(f"{API}/cards/{card_id(card)}", params={"key": KEY, "token": TOKEN}, data=data, timeout=30)
+    r.raise_for_status()
+    c = r.json()
+    return {"name": c["name"], "idList": c["idList"], "url": c["shortUrl"]}
+
+
+def board_id(board: str) -> str:
+    """Accept a board id, short link, trello.com/b/... URL or connector ARI."""
+    m = re.search(r"trello\.com/b/([A-Za-z0-9]+)", board)
+    if m:
+        return m.group(1)
+    return trello_id(board)
+
+
+def board_cards(board: str) -> list[dict]:
+    """Open cards on a board, each with its list name."""
+    auth = {"key": KEY, "token": TOKEN}
+    b = board_id(board)
+    r = httpx.get(f"{API}/boards/{b}/lists", params={**auth, "fields": "name"}, timeout=30)
+    r.raise_for_status()
+    lists = {l["id"]: l["name"] for l in r.json()}
+    fields = "name,desc,shortUrl,idList,due,dueComplete"
+    r = httpx.get(f"{API}/boards/{b}/cards", params={**auth, "fields": fields}, timeout=30)
+    r.raise_for_status()
+    return [
+        {
+            "url": c["shortUrl"],
+            "name": c["name"],
+            "list": lists.get(c["idList"], c["idList"]),
+            "due": c["due"],
+            "dueComplete": c["dueComplete"],
+            "desc": c["desc"],
+        }
+        for c in r.json()
+    ]
+
+
+@mcp.tool()
+def trello_list_cards(board: str, include_desc: bool = False) -> list[dict]:
+    """List the open cards on a board, with their list names.
+    Use instead of the official trelloReadCard (list_by_board).
+
+    board: board id, short link, board URL (https://trello.com/b/...) or ARI.
+    include_desc: also return each card's description (long output).
+    """
+    cards = board_cards(board)
+    if not include_desc:
+        for c in cards:
+            del c["desc"]
+    return cards
+
+
+@mcp.tool()
+def trello_find_card(board: str, text: str) -> list[dict]:
+    """Find open cards on a board whose title or description contains a text.
+    Use instead of the official trelloSearch (search_cards).
+
+    board: board id, short link, board URL (https://trello.com/b/...) or ARI.
+    text: text to look for, case-insensitive (e.g. a whole "Tracker key: ..." line).
+    Returns the matching cards, descriptions included.
+    """
+    t = text.lower()
+    return [c for c in board_cards(board) if t in c["name"].lower() or t in c["desc"].lower()]
 
 
 if __name__ == "__main__":

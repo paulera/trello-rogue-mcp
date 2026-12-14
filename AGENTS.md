@@ -24,14 +24,15 @@ A local MCP server (stdio) that gives Claude Trello actions the official Trello 
 
 - `TRELLO_KEY` and `TRELLO_TOKEN` live in `.env` next to `server.py`, loaded with python-dotenv. `.env` is git-ignored; `.env.example` shows the keys with no values. Environment variables already set win over `.env`. Never hard-code them, log them, print them or commit them.
 - The token has full read and write access to Paulo's Trello account. Treat it as a password.
-- Send key and token as query params on each request, as `set_card_due` does.
+- Send key and token as query params on each request, as the existing tools do.
 
 ## Adding a tool
 
 - Only add a tool for something the official Trello connector can't do. Don't duplicate what it already covers.
-- Follow `set_card_due`: one function, `@mcp.tool()`, typed arguments, a docstring that explains each argument, `card_id()` to accept any card reference, `raise_for_status()`, and a small dict back with the fields that confirm the change.
+- Follow `trello_update_card`: a `trello_` prefixed snake_case name, one function, `@mcp.tool()`, typed arguments, a docstring that explains each argument, `card_id()` to accept any card reference, `raise_for_status()`, and a small dict back with the fields that confirm the change.
 - Dates go to Trello as ISO 8601 UTC.
 - Update the Tools section of `README.md` in the same change.
+- If the new tool replaces an official Trello connector action, say so in its docstring and keep the `instructions` text in `MCPServer(...)` in step.
 
 ## Coding style
 
